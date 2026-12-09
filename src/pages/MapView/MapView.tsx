@@ -262,6 +262,15 @@ export default function MapView() {
   const [weather, setWeather] = useState<Weather>({ status: "loading" });
   const [roundTrip, setRoundTrip] = useState(false);
 
+  // Until the user picks a departure, the default is "now" on the active region's clock.
+  const departureEditedRef = useRef(false);
+  useEffect(() => {
+    if (departureEditedRef.current) return;
+    const now = new Date();
+    setDepartureDate(toDateInputValue(now, timezone));
+    setDepartureTime(toTimeInputValue(now, timezone));
+  }, [timezone]);
+
   /** The departure instant: the entered date and time on the region's wall clock. */
   const departure = zonedDateTime(departureDate, departureTime, timezone);
 
@@ -1158,10 +1167,12 @@ export default function MapView() {
           }}
           departureTime={departureTime}
           onDepartureTimeChange={(time) => {
+            departureEditedRef.current = true;
             setDepartureTime(time);
           }}
           departureDate={departureDate}
           onDepartureDateChange={(date) => {
+            departureEditedRef.current = true;
             setDepartureDate(date);
             // Date change needs fresh API data
             fetchTides(routeCoordsRef.current, waypointCoordIndicesRef.current, date, activeRegion);
