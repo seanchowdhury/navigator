@@ -24,25 +24,25 @@ export interface CurrentPrediction {
 }
 
 interface StationResponse {
-  stations: Array<{
+  stations: {
     id: string;
     name: string;
     lat: number;
     lng: number;
     type?: string;
-  }>;
+  }[];
 }
 
 interface PredictionResponse {
   current_predictions?: {
     // A string ("Currents are weak and variable") for weak stations.
     cp:
-      | Array<{
+      | {
           Time: string;
           Velocity_Major: number;
           meanFloodDir: number;
           meanEbbDir: number;
-        }>
+        }[]
       | string;
   };
   error?: { message: string };
@@ -55,7 +55,7 @@ export async function fetchCurrentStations(): Promise<CurrentStation[]> {
 
   const url = `${BASE_URL}/mdapi/prod/webapi/stations.json?type=currentpredictions&units=english`;
   const res = await fetch(url);
-  const data: StationResponse = await res.json();
+  const data = (await res.json()) as StationResponse;
 
   // NOAA lists a station once per depth bin; predictions are per station, so keep one.
   const byId = new Map<string, CurrentStation>();
@@ -96,7 +96,7 @@ export async function fetchCurrentPredictions(
     `&format=json`;
 
   const res = await fetch(url);
-  const data: PredictionResponse = await res.json();
+  const data = (await res.json()) as PredictionResponse;
 
   if (data.error || !data.current_predictions) {
     throw new Error(data.error?.message ?? `No current predictions for station ${stationId}`);

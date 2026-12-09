@@ -117,7 +117,9 @@ export default function FloatPlanCard({
               <Button
                 size="sm"
                 disabled={!image}
-                onClick={() => image && shareFile(image, "Float plan")}
+                onClick={() => {
+                  if (image) void shareFile(image, "Float plan");
+                }}
               >
                 <Share />
                 {!image ? "Preparing…" : canShareFile(image) ? "Share" : "Save image"}
@@ -177,7 +179,7 @@ export default function FloatPlanCard({
           </ol>
         )}
 
-        {(weather || tidalResult || tidalLoading) && (
+        {(weather !== null || tidalResult !== null || tidalLoading) && (
           <div className="flex flex-col gap-0.5 text-sm">
             {weather && (
               <div>

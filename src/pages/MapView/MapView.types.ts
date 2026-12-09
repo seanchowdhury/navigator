@@ -1,4 +1,4 @@
-export type Waypoint = {
+export interface Waypoint {
   id: string;
   lat: number;
   lng: number;
@@ -9,20 +9,20 @@ export type Waypoint = {
   returnStopMinutes: number;
 }
 
-export type GraphNode = {
+export interface GraphNode {
   id: number;
   lat: number;
   lng: number;
   shore_distance: number;
 }
 
-export type GraphEdge = {
+export interface GraphEdge {
   from: number;
   to: number;
   distance: number;
 }
 
-export type EditableGraph = {
+export interface EditableGraph {
   nodes: Map<number, GraphNode>;
   edges: GraphEdge[];
 }

@@ -177,7 +177,7 @@ export async function fetchTidalData(
           predictions.set(station.id, preds);
           return preds;
         })
-        .catch((e) => {
+        .catch((e: unknown) => {
           console.warn(`Current predictions unavailable for ${station.id} (${station.name}):`, e);
           return null;
         });
@@ -211,7 +211,7 @@ export async function fetchTidalData(
 
   const [segmentCurrents, windForecasts] = await Promise.all([
     Promise.all(simplified.slice(1).map((to, i) => resolveSegmentCurrent(simplified[i], to))),
-    fetchWindForecast(windLat, windLng).catch((e): WindForecast[] | null => {
+    fetchWindForecast(windLat, windLng).catch((e: unknown): WindForecast[] | null => {
       console.warn("Wind forecast unavailable:", e);
       return null;
     }),
@@ -254,14 +254,14 @@ export function recomputeTidalRoute(
   });
 
   // Outbound legs, then (for a round trip) the same legs back in reverse.
-  type Leg = {
+  interface Leg {
     from: number[];
     to: number[];
     distanceNm: number;
     direction: "out" | "back";
     endWaypoints: number[];
     current: CurrentSource;
-  };
+  }
   const legs: Leg[] = simplified.slice(1).map((to, i) => ({
     from: simplified[i],
     to,

@@ -1,6 +1,6 @@
 /** Messages between MapView and the routing worker. */
 
-export type LatLng = { lat: number; lng: number };
+export interface LatLng { lat: number; lng: number }
 
 export type WorkerRequest =
   /** Download (if needed) and parse a region's graph. */

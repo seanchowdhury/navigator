@@ -17,7 +17,7 @@ export function weatherEmoji(shortForecast: string, isDaytime = true): string {
   const f = shortForecast.toLowerCase();
   if (f.includes("thunder")) return "⛈️";
   if (/snow|flurr|blizzard|sleet|freezing|ice/.test(f)) return "🌨️";
-  if (/rain|shower|drizzle/.test(f)) return /chance/.test(f) && isDaytime ? "🌦️" : "🌧️";
+  if (/rain|shower|drizzle/.test(f)) return f.includes('chance') && isDaytime ? "🌦️" : "🌧️";
   if (/fog|haze|smoke|mist/.test(f)) return "🌫️";
   if (f.includes("partly")) return isDaytime ? "⛅" : "☁️";
   if (/mostly sunny|mostly clear/.test(f)) return isDaytime ? "🌤️" : "🌙";
@@ -27,13 +27,33 @@ export function weatherEmoji(shortForecast: string, isDaytime = true): string {
   return "";
 }
 
+/** The parts of the NWS /points response we read. */
+interface PointsResponse {
+  properties: { gridId: string; gridX: number; gridY: number };
+}
+
+/** The parts of the NWS hourly forecast response we read. */
+interface ForecastResponse {
+  properties: {
+    periods: {
+      startTime: string;
+      windSpeed: string;
+      windDirection: string;
+      temperature: number;
+      shortForecast: string;
+      /** Missing on some periods. */
+      isDaytime?: boolean;
+    }[];
+  };
+}
+
 interface GridPointCache {
   office: string;
   gridX: number;
   gridY: number;
 }
 
-const gridCache: Map<string, GridPointCache> = new Map();
+const gridCache = new Map<string, GridPointCache>();
 
 function gridKey(lat: number, lng: number): string {
   // Round to ~10km grid to reuse lookups along a route
@@ -42,13 +62,14 @@ function gridKey(lat: number, lng: number): string {
 
 async function getGridPoint(lat: number, lng: number): Promise<GridPointCache> {
   const key = gridKey(lat, lng);
-  if (gridCache.has(key)) return gridCache.get(key)!;
+  const cached = gridCache.get(key);
+  if (cached) return cached;
 
   const res = await fetch(
     `https://api.weather.gov/points/${lat.toFixed(4)},${lng.toFixed(4)}`,
     { headers: { "User-Agent": "navigator-app" } },
   );
-  const data = await res.json();
+  const data = (await res.json()) as PointsResponse;
   const grid: GridPointCache = {
     office: data.properties.gridId,
     gridX: data.properties.gridX,
@@ -58,7 +79,7 @@ async function getGridPoint(lat: number, lng: number): Promise<GridPointCache> {
   return grid;
 }
 
-const forecastCache: Map<string, WindForecast[]> = new Map();
+const forecastCache = new Map<string, WindForecast[]>();
 
 export async function fetchWindForecast(
   lat: number,
@@ -66,23 +87,17 @@ export async function fetchWindForecast(
 ): Promise<WindForecast[]> {
   const grid = await getGridPoint(lat, lng);
   const cacheKey = `${grid.office}/${grid.gridX},${grid.gridY}`;
-  if (forecastCache.has(cacheKey)) return forecastCache.get(cacheKey)!;
+  const cachedForecast = forecastCache.get(cacheKey);
+  if (cachedForecast) return cachedForecast;
 
   const res = await fetch(
     `https://api.weather.gov/gridpoints/${grid.office}/${grid.gridX},${grid.gridY}/forecast/hourly`,
     { headers: { "User-Agent": "navigator-app" } },
   );
-  const data = await res.json();
+  const data = (await res.json()) as ForecastResponse;
 
   const forecasts: WindForecast[] = data.properties.periods.map(
-    (p: {
-      startTime: string;
-      windSpeed: string;
-      windDirection: string;
-      temperature: number;
-      shortForecast: string;
-      isDaytime: boolean;
-    }) => ({
+    (p) => ({
       time: new Date(p.startTime),
       speedKnots: parseWindSpeed(p.windSpeed),
       directionDeg: compassToDegrees(p.windDirection),

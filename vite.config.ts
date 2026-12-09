@@ -1,5 +1,5 @@
 import path from "path";
-import { defineConfig } from "vite";
+import { defineConfig, type PluginOption } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import wasm from "vite-plugin-wasm";
@@ -23,7 +23,7 @@ export default defineConfig({
     target: "esnext",
   },
   worker: {
-    plugins: () => [wasm()],
+    plugins: () => [wasm()] as PluginOption[],
     format: "es",
   },
 });

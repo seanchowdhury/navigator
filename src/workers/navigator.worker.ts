@@ -62,7 +62,7 @@ function loadRegion(regionId: string, url: string, minComponentNodes: number): P
   regionLoads.set(regionId, load);
   load.then(
     () => send({ type: "regionReady", regionId }),
-    (e) => {
+    (e: unknown) => {
       regionLoads.delete(regionId); // allow a retry
       send({ type: "regionError", regionId, message: errorMessage(e) });
     },
@@ -74,7 +74,9 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const request = e.data;
   switch (request.type) {
     case "loadRegion":
-      loadRegion(request.regionId, request.url, request.minComponentNodes).catch(() => {}); // reported via regionError
+      loadRegion(request.regionId, request.url, request.minComponentNodes).catch(() => {
+        /* reported via regionError */
+      });
       break;
 
     case "route": {
@@ -87,7 +89,8 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         await load; // route requests made while the graph downloads wait here
         const result = Array.from(find_route(regionId, from.lat, from.lng, to.lat, to.lng));
         if (result.length < 3) throw new Error("No water route between these points");
-        const distance = result.pop()!;
+        const distance = result.pop();
+        if (distance === undefined) throw new Error("No water route between these points");
         send({ type: "route", requestId, coords: smoothCoords(result, 5), distance });
       } catch (err) {
         send({ type: "routeError", requestId, message: errorMessage(err) });
@@ -118,7 +121,7 @@ function smoothCoords(coords: number[], window: number): number[] {
   const count = coords.length / 2;
   if (count <= window) return coords;
 
-  const out = new Array(coords.length);
+  const out = new Array<number>(coords.length);
   // Keep first and last points exact
   out[0] = coords[0];
   out[1] = coords[1];

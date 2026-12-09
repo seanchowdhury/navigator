@@ -59,7 +59,7 @@ export default function RouteWarnings({
   onRetryEffects,
 }: RouteWarningsProps) {
   const { stallStretches, worstFirstStall, effectsUnavailable, missingCurrentData, wind } = summary;
-  const firstStall = stallStretches[0];
+  const firstStall = stallStretches[0] as (typeof stallStretches)[number] | undefined;
   const retry = onRetryEffects && (
     <>
       {" "}

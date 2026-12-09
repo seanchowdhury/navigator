@@ -66,6 +66,8 @@ export default function BestDeparture({ onSweep, onUseTime, departure, timezone 
     [onSweep, windowStart, windowEnd],
   );
 
+  const best = sweep?.best ?? null;
+
   return (
     <div className="rounded-md border border-border bg-background space-y-2" style={{ padding: 6 }}>
       <div className="font-bold text-xs uppercase tracking-wide text-foreground">Best departure</div>
@@ -97,18 +99,18 @@ export default function BestDeparture({ onSweep, onUseTime, departure, timezone 
             <LegendSwatch color={STALL_COLOR} label="Can't make headway" />
           </div>
 
-          {sweep.best && sweep.bestWindow ? (
+          {best && sweep.bestWindow ? (
             <div className="space-y-2 text-xs">
               <p>
-                Fastest: leave at <span className="font-medium">{formatClock(sweep.best.departure, timezone)}</span>{" "}
-                for <span className="font-medium">{formatDuration(sweep.best.durationHours)}</span>.
+                Fastest: leave at <span className="font-medium">{formatClock(best.departure, timezone)}</span>{" "}
+                for <span className="font-medium">{formatDuration(best.durationHours)}</span>.
               </p>
               <Button
                 size="sm"
                 className="w-full"
-                onClick={() => onUseTime(toTimeInputValue(sweep.best!.departure, timezone))}
+                onClick={() => onUseTime(toTimeInputValue(best.departure, timezone))}
               >
-                Use {formatClock(sweep.best.departure, timezone)}
+                Use {formatClock(best.departure, timezone)}
               </Button>
             </div>
           ) : (

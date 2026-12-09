@@ -2,9 +2,11 @@ import MapGL, { AttributionControl, Marker, useMap } from "react-map-gl/maplibre
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
   GeoJSONSource,
+  Source,
   LngLatBounds,
   Map as MapLibreMap,
   MapLayerMouseEvent,
+  MapGeoJSONFeature,
   MapLibreEvent,
   Point as PointLike,
 } from "maplibre-gl";
@@ -192,6 +194,15 @@ function RegionStatusPill({
   );
 }
 
+/** The GeoJSON source with this id, or undefined if it isn't added yet (or isn't GeoJSON). */
+function geojsonSource(
+  map: { getSource: (id: string) => Source | undefined } | undefined,
+  id: string,
+): GeoJSONSource | undefined {
+  const source = map?.getSource(id);
+  return source?.type === "geojson" ? (source as GeoJSONSource) : undefined;
+}
+
 const NODE_HIT_RADIUS_PX = 8;
 
 /** Returns the id of the graph node closest to `point`, within NODE_HIT_RADIUS_PX. */
@@ -212,7 +223,7 @@ function graphNodeIdNear(map: MapLibreMap, point: PointLike): number | null {
     const dist = Math.hypot(p.x - x, p.y - y);
     if (dist < bestDist) {
       bestDist = dist;
-      bestId = f.properties!.id as number;
+      bestId = f.properties.id as number;
     }
   }
   return bestId;
@@ -241,7 +252,7 @@ export default function MapView() {
   // in view (or the default) sets the time zone and weather location.
   const [routeRegionId, setRouteRegionId] = useState<string | null>(null);
   const [viewRegionId, setViewRegionId] = useState<string | null>(null);
-  const [regionStatus, setRegionStatus] = useState<Record<string, RegionStatus>>({});
+  const [regionStatus, setRegionStatus] = useState<Partial<Record<string, RegionStatus>>>({});
   const activeRegion: Region =
     regionById(routeRegionId ?? viewRegionId ?? "") ?? DEFAULT_REGION;
   const timezone = activeRegion.timezone;
@@ -536,7 +547,7 @@ export default function MapView() {
         legDistancesRef.current = [...legDistancesRef.current, distance];
         setTotalDistance((prev) => prev + distance);
 
-        (routeMap?.getSource("route") as GeoJSONSource).setData({
+        geojsonSource(routeMap, "route")?.setData({
           type: "FeatureCollection",
           features: [
             {
@@ -553,7 +564,7 @@ export default function MapView() {
         setRouteNotes(notesAlongRoute(activeRegionRef.current, routeCoordsRef.current));
 
         // Route changed — need fresh API data
-        fetchTides(
+        void fetchTides(
           routeCoordsRef.current,
           waypointCoordIndicesRef.current,
           departureDateRef.current,
@@ -594,8 +605,8 @@ export default function MapView() {
 
   useEffect(() => {
     if (!routeMap) return;
-    const nodesSource = routeMap.getSource("graph-nodes") as GeoJSONSource | undefined;
-    const edgesSource = routeMap.getSource("graph-edges") as GeoJSONSource | undefined;
+    const nodesSource = geojsonSource(routeMap, "graph-nodes");
+    const edgesSource = geojsonSource(routeMap, "graph-edges");
     if (!nodesSource || !edgesSource) return;
 
     const selectedNodeIds = new Set(graphSelection?.type === "nodes" ? graphSelection.ids : []);
@@ -639,7 +650,7 @@ export default function MapView() {
   }, [routeMap, graphVersion, graphSelection]);
 
   useEffect(() => {
-    const source = routeMap?.getSource("route-stalls") as GeoJSONSource | undefined;
+    const source = geojsonSource(routeMap, "route-stalls");
     source?.setData({
       type: "FeatureCollection",
       features: (tidalResult?.stalls ?? []).map((segment) => ({
@@ -659,8 +670,8 @@ export default function MapView() {
     }
 
     if (!workerRef.current) return;
-    const features = routeMap?.queryRenderedFeatures(e.point);
-    if (!features?.some((feature) => feature.layer.id == "water")) return;
+    const features = routeMap.queryRenderedFeatures(e.point);
+    if (!features.some((feature) => feature.layer.id == "water")) return;
 
     const { lat, lng } = e.lngLat;
     const region = regionAt(lat, lng);
@@ -698,9 +709,10 @@ export default function MapView() {
     // Shift+click is handled on mouseup by the box-select handlers.
     if (e.originalEvent.shiftKey) return;
     const additive = e.originalEvent.metaKey || e.originalEvent.ctrlKey;
-    const [edgeFeature] = e.target.queryRenderedFeatures(e.point, {
-      layers: ["graph-edges-layer"],
-    });
+    // Indexing can miss, which the array type doesn't say.
+    const edgeFeature = e.target.queryRenderedFeatures(e.point, { layers: ["graph-edges-layer"] })[0] as
+      | MapGeoJSONFeature
+      | undefined;
     if (nodeId !== null) {
       const id = nodeId;
       if (additive) {
@@ -712,7 +724,7 @@ export default function MapView() {
       // Modifier-click on empty space keeps the current selection.
       return;
     } else if (edgeFeature) {
-      setGraphSelection({ type: "edge", index: edgeFeature.properties!.index as number });
+      setGraphSelection({ type: "edge", index: edgeFeature.properties.index as number });
     } else {
       setGraphSelection(null);
     }
@@ -774,7 +786,7 @@ export default function MapView() {
       ],
       { layers: ["graph-nodes-layer"] },
     );
-    addSelectedGraphNodes(features.map((f) => f.properties!.id as number));
+    addSelectedGraphNodes(features.map((f) => f.properties.id as number));
   }
 
   async function loadGraph() {
@@ -806,6 +818,9 @@ export default function MapView() {
       setGraphDirty(false);
       setGraphSelection(null);
       bumpGraph(false);
+    } catch (e) {
+      console.error("Couldn't load the graph:", e);
+      showNotice("Couldn't load the graph.");
     } finally {
       setGraphLoading(false);
     }
@@ -885,7 +900,7 @@ export default function MapView() {
 
   function resetGraph() {
     setLinkFromId(null);
-    loadGraph();
+    void loadGraph();
   }
 
   function exportGraph() {
@@ -896,12 +911,11 @@ export default function MapView() {
       return { lat: n.lat, lng: n.lng, shore_distance: n.shore_distance };
     });
     const edges = graphEdgesRef.current
-      .filter((e) => idRemap.has(e.from) && idRemap.has(e.to))
-      .map((e) => ({
-        from: idRemap.get(e.from)!,
-        to: idRemap.get(e.to)!,
-        distance: e.distance,
-      }));
+      .flatMap((e) => {
+        const from = idRemap.get(e.from);
+        const to = idRemap.get(e.to);
+        return from === undefined || to === undefined ? [] : [{ from, to, distance: e.distance }];
+      });
 
     const blob = new Blob([JSON.stringify({ nodes, edges })], {
       type: "application/json",
@@ -965,7 +979,7 @@ export default function MapView() {
     routeCoordsRef.current = [];
     waypointCoordIndicesRef.current = [];
     legDistancesRef.current = [];
-    (routeMap?.getSource("route") as GeoJSONSource)?.setData({
+    geojsonSource(routeMap, "route")?.setData({
       type: "FeatureCollection",
       features: [],
     });
@@ -1003,13 +1017,13 @@ export default function MapView() {
     setShareImage(null);
     // Once the camera has settled and its tiles are drawn. The repaint makes sure
     // "idle" still fires if the fit didn't need to move the map.
-    routeMap.once("idle", () => {
+    void routeMap.once("idle", () => {
       if (cancelled || !rootRef.current) return;
       captureImage(rootRef.current, "float-plan.png")
         .then((file) => {
           if (!cancelled) setShareImage(file);
         })
-        .catch((e) => {
+        .catch((e: unknown) => {
           console.error("Couldn't capture the float plan:", e);
           if (!cancelled) setShareImageFailed(true);
         });
@@ -1031,7 +1045,7 @@ export default function MapView() {
 
   /** Removes the last waypoint and the leg that led to it. */
   function undoWaypoint() {
-    const last = waypoints[waypoints.length - 1];
+    const last = waypoints[waypoints.length - 1] as Waypoint | undefined;
     if (!last) return;
     if (waypoints.length === 1) {
       clearRoute();
@@ -1065,10 +1079,10 @@ export default function MapView() {
       legDistancesRef.current = legDistancesRef.current.slice(0, -1);
       setTotalDistance((prev) => prev - legDistance);
       setRouteNotes(notesAlongRoute(activeRegion, routeCoordsRef.current));
-      fetchTides(routeCoordsRef.current, waypointCoordIndicesRef.current, departureDate, activeRegion);
+      void fetchTides(routeCoordsRef.current, waypointCoordIndicesRef.current, departureDate, activeRegion);
     }
 
-    (routeMap?.getSource("route") as GeoJSONSource)?.setData({
+    geojsonSource(routeMap, "route")?.setData({
       type: "FeatureCollection",
       features:
         routeCoordsRef.current.length > 0
@@ -1103,7 +1117,7 @@ export default function MapView() {
             setLinkFromId(null);
             setGraphSelection(null);
           }}
-          onLoad={loadGraph}
+          onLoad={() => void loadGraph()}
           onReset={resetGraph}
           onExport={exportGraph}
           dirty={graphDirty}
@@ -1158,9 +1172,9 @@ export default function MapView() {
           tidalResult={tidalResult}
           tidalLoading={tidalLoading}
           tidalFailed={tidalFailed}
-          onRetryTides={() =>
-            fetchTides(routeCoordsRef.current, waypointCoordIndicesRef.current, departureDate, activeRegion)
-          }
+          onRetryTides={() => {
+            void fetchTides(routeCoordsRef.current, waypointCoordIndicesRef.current, departureDate, activeRegion);
+          }}
           speedKnots={speedKnots}
           onSpeedChange={(speed) => {
             setSpeedKnots(speed);
@@ -1175,7 +1189,7 @@ export default function MapView() {
             departureEditedRef.current = true;
             setDepartureDate(date);
             // Date change needs fresh API data
-            fetchTides(routeCoordsRef.current, waypointCoordIndicesRef.current, date, activeRegion);
+            void fetchTides(routeCoordsRef.current, waypointCoordIndicesRef.current, date, activeRegion);
           }}
           vesselType={vesselType}
           onVesselTypeChange={(vessel) => {
